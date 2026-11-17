@@ -1,0 +1,47 @@
+name: SecureMetal CI Validation Gates
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  lint-and-validate:
+    name: Code Linting, ShellCheck & Syntax Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Linting Tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install yamllint ansible-lint
+
+      - name: Validate YAML Syntax
+        run: |
+          yamllint -d "{extends: default, rules: {line-length: {max: 160}, document-start: disable}}" .
+
+      - name: ShellCheck Static Analysis
+        run: |
+          sudo apt-get update && sudo apt-get install -y shellcheck
+          find . -name "*.sh" -type f -exec shellcheck {} +
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.8.2
+
+      - name: Validate OpenTofu Code (if present)
+        run: |
+          if [ -d "infrastructure/opentofu" ] && [ "$(ls -A infrastructure/opentofu)" ]; then
+            cd infrastructure/opentofu && tofu fmt -check
+          else
+            echo "No OpenTofu files to format yet. Skipping."
+          fi

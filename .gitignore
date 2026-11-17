@@ -1,0 +1,56 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments and Secrets
+.env
+.env.*
+*.env
+*.tfvars
+*.tfvars.json
+*.pem
+*.key
+*.priv
+*.id_rsa*
+*.id_ed25519*
+!*.pub
+ansible_vault_password
+.vault_pass*
+*credentials*
+*secret*
+
+# OpenTofu / Terraform local files
+.terraform/
+.tofu/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Ansible retry files & logs
+*.retry
+ansible.log
+
+# Operating System & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary installation / ISO artifacts
+*.iso
+*.img
+*.qcow2
+*.vmdk
+/images/
+/iso/
