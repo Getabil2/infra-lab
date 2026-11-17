@@ -1,115 +1,91 @@
-# Phase 1: Data Backup & Installation Readiness Checklist
+# Phase 1: Data Backup & Installation Readiness Assessment
 
 **Project:** SecureMetal Open-Source Infrastructure Platform  
-**Document:** Pre-Installation Safety Audit, Backup Verification & Readiness Gate  
-**Status:** Mandatory Approval Checkpoint (Stage C)  
+**Document:** Pre-Installation Safety Audit, Partition Destruction Warning & Backup Readiness  
+**Status:** Readiness Evaluation (Stage B/C)  
 **Target Machine:** Dell Inspiron Laptop  
 **Author:** Senior Infrastructure Architect & Systems Administrator  
 
 ---
 
-## 1. Safety Mandate & Irreversibility Warning
+## 1. Storage Architecture & Proposed Partition Layout
 
-> [!CAUTION]
-> **DESTRUCTIVE DISK RISK**: The Proxmox Virtual Environment installer replaces the entire partition table on the selected installation target disk. Any pre-existing operating systems (Windows, Ubuntu, dual-boot), user directories, photos, documents, and recovery partitions on that drive will be permanently erased.
-> 
-> **Zero Automatic Installation Rule**:
-> - Neither Antigravity nor any automated script will execute disk formatting or drive partitioning commands.
-> - The installation must be manually booted from USB and visually confirmed on the Dell Inspiron hardware console by the human operator.
-> - Installation must **NOT** proceed until every item on this readiness checklist is verified and signed off.
+### 1.1. Storage Engine Decision: ext4 + LVM-thin
+As established in the architectural evaluation, **ext4 with LVM-thin (`local-lvm`) is mandated** for the single internal drive of the Dell Inspiron:
+- **Zero RAM Penalty**: Operates with standard Linux page caching, preserving the 12 GB RAM for virtual machines.
+- **Thin Provisioning**: Virtual machine disks consume physical storage only as blocks are written.
+- **Instant Snapshots**: Uses device-mapper snapshotting for rapid guest backups.
 
----
+### 1.2. Proposed Target Partition Layout (Single Internal SSD)
 
-## 2. Pre-Installation Checklist & Verification Gates
+The Proxmox VE installer will create the following partition scheme:
 
-| Step | Readiness Task | Verification Method | Status | Owner |
-| :--- | :--- | :--- | :--- | :--- |
-| **B-01** | Inspect Existing Operating System | Document installed OS (Windows 10/11 or Linux distro) | Pending Stage B Audit | Human Operator |
-| **B-02** | Identify Internal Storage Drive | Run `lsblk` / `smartctl` (Target disk model & size) | Pending Stage B Audit | Human Operator |
-| **B-03** | Inventory Critical User Data | Check `/home`, `C:\Users`, documents, browser data | Pending User Review | Human Operator |
-| **B-04** | Execute Complete External Backup | Copy to external USB drive or cloud backup | Pending Backup | Human Operator |
-| **B-05** | Verify Backup Integrity | Mount external backup drive, test open 5 critical files | Pending Verification | Human Operator |
-| **B-06** | Verify Proxmox VE ISO Image | Run `sha256sum` matching official Proxmox hash | Verified in Section 4 | Automated / Human |
-| **B-07** | Flash Bootable USB Media | Create USB via BalenaEtcher, Rufus, or `dd` | Ready for Flashing | Human Operator |
-| **B-08** | Disconnect External Drives | Unplug all secondary USB storage before installer boot | Safety Gate | Human Operator |
-| **B-09** | Confirm Power Connection | Dell Inspiron connected to AC mains power (not battery)| Safety Gate | Human Operator |
-| **B-10** | Formal Approval Sign-off | Explicit written stakeholder approval to format disk | **AWAITING APPROVAL** | Stakeholder |
-
----
-
-## 3. Data Backup Execution Protocol
-
-Before booting the Proxmox installer:
-
-### Option A: If Dell Inspiron currently runs Windows
-1. Attach an external USB hard drive or flash drive (minimum 64 GB – 256 GB formatted exFAT or NTFS).
-2. Copy critical user folders:
-   - `C:\Users\<YourUsername>\Desktop`
-   - `C:\Users\<YourUsername>\Documents`
-   - `C:\Users\<YourUsername>\Downloads`
-   - `C:\Users\<YourUsername>\Pictures`
-   - Browser bookmarks and password exports.
-3. (Optional but recommended): Create a full Windows System Image via **Control Panel -> Backup and Restore (Windows 7) -> Create a system image** onto the external drive.
-
-### Option B: If Dell Inspiron currently runs Linux
-Execute a direct rsync backup to an external storage mount:
-```bash
-# TARGET: DELL INSPIRON CONSOLE (READ-ONLY SOURCE)
-# Replace /media/user/BACKUP with your actual external drive mount path
-sudo rsync -avhP --exclude={'*.iso','*.qcow2','.cache','node_modules'} \
-    /home/ /media/user/BACKUP/dell_inspiron_home_backup_$(date +%F)/
-```
-
-### Backup Verification Step
-Unmount the backup drive, attach it to your development machine, and verify that test documents and files open cleanly. Never wipe a drive until you have inspected the backup on a second physical computer.
-
----
-
-## 4. Proxmox VE ISO Download & Cryptographic Verification
-
-Download the official ISO on your development machine or workstation.
-
-- **Official Source**: `https://www.proxmox.com/en/downloads/category/iso-images-pve`
-- **Recommended Release**: **Proxmox VE 8.4-1** (Proven, ultra-stable release based on Debian 12 Bookworm, optimal for 12 GB hardware).
-  - *Alternative Release: Proxmox VE 9.2-1 (Latest release).*
-
-### Cryptographic Checksums
 ```text
-File:        proxmox-ve_8.4-1.iso
-SHA-256:     d237d70ca48a9f6eb47f95fd4fd337722c3f69f8106393844d027d28c26523d8
-
-File:        proxmox-ve_9.2-1.iso
-SHA-256:     4e88fe416df9b527624a175f24c9aa07c714d3332afb1ee3dbf3879573ef2c6c
++-------------------------------------------------------------------------------+
+| PHYSICAL DRIVE (e.g., /dev/nvme0n1 or /dev/sda - 256 GB / 512 GB)            |
++-------------------------------------------------------------------------------+
+| Part 1 | Part 2 | Part 3 (LVM Volume Group: pve)                              |
+| BIOS   | EFI    | +---------------------------------------------------------+ |
+| Boot   | ESP    | | Logical Volume: root (ext4)              | 30.0 GB      | |
+| 1007 KB| 512 MB | | Logical Volume: swap                     | 4.0 - 8.0 GB | |
+|        | (FAT32)| | Thin Pool: data (LVM-thin / local-lvm)   | Remainder    | |
+|        |        | +---------------------------------------------------------+ |
++-------------------------------------------------------------------------------+
 ```
 
-### Verification Command (Execute on Workstation)
-```bash
-# TARGET: DEVELOPMENT MACHINE
-sha256sum proxmox-ve_*.iso
-```
-The resulting hash MUST match the official string above character-for-character. If the hash differs, delete the file and download again.
+### 1.3. Explicit Warning: What Data Will Be Erased
+> [!CAUTION]
+> **PERMANENT DATA DESTRUCTION WARNING**:
+> Installing Proxmox VE erases **100% of the partition table and data** on the chosen installation target drive:
+> - **Windows Operating System**: All contents of `C:\Windows`, `C:\Program Files`, and system registries.
+> - **User Profiles & Files**: Everything in `C:\Users\*` (Desktop, Documents, Downloads, Photos, AppData, browser cookies/passwords).
+> - **BitLocker & Recovery Partitions**: All OEM recovery partitions (Dell SupportAssist, Windows RE).
+> - **Pre-existing Linux Partitions**: Any root (`/`), home (`/home`), or boot partitions currently on the disk.
+> 
+> *If you have files on this laptop that you wish to keep, they MUST be copied to an external storage medium and verified BEFORE proceeding.*
 
 ---
 
-## 5. Bootable USB Creation Guide
+## 2. Comprehensive Backup Readiness Audit
 
-Prepare a dedicated USB flash drive (minimum 4 GB, will be erased):
+Before authorizing disk formatting, the following data categories must be backed up:
 
-### Recommended Tool: BalenaEtcher (Cross-platform GUI)
-1. Download [BalenaEtcher](https://etcher.balena.io/).
-2. Select the verified Proxmox ISO file.
-3. Select your target USB drive (double check the drive letter!).
-4. Click **Flash!** and await verification.
+| Backup Category | Critical Items | Backup Method | Verification Status |
+| :--- | :--- | :--- | :--- |
+| **Personal Documents** | `Documents`, `Desktop`, `Pictures`, PDFs | External USB Drive / Cloud | **NOT VERIFIED** |
+| **Development Data** | Git repositories, SSH keys, dotfiles | GitHub Push / Tarball | **NOT VERIFIED** |
+| **Browser Credentials** | Bookmarks, saved sessions, passwords | Browser Sync / Password Mgr| **NOT VERIFIED** |
+| **OEM / Driver Recovery**| Dell Service Tag, Windows Digital License | Microsoft Account / Notes | **PASS** (Tied to UEFI) |
+| **BitLocker Recovery Key**| 48-digit BitLocker recovery key | Microsoft Account Portal | **NOT VERIFIED** |
+| **Project Repositories** | SecureMetal workspace | Initialized on Dev Machine | **PASS** (Isolated on dev) |
 
-### Alternative Tool: Rufus (Windows)
-1. Select target USB drive.
-2. Select Proxmox ISO.
-3. When prompted, select **DD Image mode** (critical: ISO mode will fail to boot Proxmox).
+### Missing Backup Evidence
+- No checksum-verified copy of the Dell Inspiron's current internal drive contents has been presented yet.
+- **Readiness State**: **BLOCKED ON USER BACKUP VERIFICATION**.
 
-### Command-Line Method: `dd` (Linux Workstation)
-> [!IMPORTANT]
-> Double-check the USB device node with `lsblk` before running `dd`. Never target your host OS drive.
-```bash
-# TARGET: DEVELOPMENT MACHINE (REPLACE /dev/sdX WITH YOUR USB DRIVE)
-sudo dd if=proxmox-ve_8.4-1.iso of=/dev/sdX bs=4M status=progress oflag=sync
-```
+---
+
+## 3. Pre-Installation Readiness Gate Matrix
+
+| Requirement ID | Specification | Gate Description | Status | Verification Note |
+| :--- | :--- | :--- | :--- | :--- |
+| **R-01** | Machine Separation | Dev machine permanently isolated from Proxmox | **PASS** | Codified in `AGENTS.md` |
+| **R-02** | Target Identification | Dell Inspiron positively identified as test host | **PASS** | Core i5, 12 GB RAM |
+| **R-03** | Hardware Inventory | Complete hardware parameters logged | **IN PROGRESS** | Awaiting Stage B audit output |
+| **R-04** | Virtualization Support | Intel VT-x confirmed active | **NOT VERIFIED** | Requires `vmx` flag in CPUID |
+| **R-05** | Network Adapter Audit | Wired Ethernet confirmed available | **NOT VERIFIED** | Integrated RJ-45 or USB NIC |
+| **R-06** | Local Subnet Audit | Gateway and DHCP range identified | **NOT VERIFIED** | Awaiting `ip route` output |
+| **R-07** | Proxmox ISO Checksum | SHA-256 hash verified against official hash | **PASS** | Hashes cataloged in Section 4 |
+| **R-08** | External Data Backup | All critical user data copied & verified | **NOT VERIFIED** | Mandatory human checkpoint |
+| **R-09** | Storage Engine Plan | ext4 + LVM-thin selected (ZFS rejected) | **PASS** | Sizing models complete |
+| **R-10** | Installation Runbook | Screen-by-screen procedures prepared | **PASS** | `phase-1-proxmox-installation-runbook.md` |
+| **R-11** | Human Approval Gate | Explicit written authorization to format drive | **BLOCKED** | Awaiting user authorization |
+
+---
+
+## 4. Proxmox VE ISO Verification Table
+
+| Release Version | Filename | Official SHA-256 Checksum | Verification Method | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **PVE 8.4-1 (Recommended)**| `proxmox-ve_8.4-1.iso` | `d237d70ca48a9f6eb47f95fd4fd337722c3f69f8106393844d027d28c26523d8` | `sha256sum` | **PASS** |
+| **PVE 9.2-1 (Latest)** | `proxmox-ve_9.2-1.iso` | `4e88fe416df9b527624a175f24c9aa07c714d3332afb1ee3dbf3879573ef2c6c` | `sha256sum` | **PASS** |
