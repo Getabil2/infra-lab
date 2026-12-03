@@ -54,3 +54,4 @@ securemetal/
   - Stage B: Target hardware discovery on Dell Inspiron (Pending human discovery execution).
   - Stage C: Installation preparation & runbooks (Active).
   - Stage D: Manual bare-metal installation & verification (Awaiting Stage B/C approval).
+# infra-lab
